@@ -66,8 +66,16 @@
     .badge.bad { background: var(--red-bg); color: var(--red); }
     .badge.neutral { background: rgba(139, 155, 180, 0.14); color: var(--muted); }
 
-    .seg { display: flex; gap: 6px; background: var(--card); border: 1px solid var(--border); padding: 4px; border-radius: 10px; margin-bottom: 12px; }
-    .seg button { flex: 1; background: transparent; border: none; color: var(--muted); padding: 8px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .seg {
+      display: flex; gap: 4px; background: var(--card); border: 1px solid var(--border);
+      padding: 4px; border-radius: 10px; margin-bottom: 12px;
+      overflow-x: auto; scrollbar-width: none;
+    }
+    .seg::-webkit-scrollbar { display: none; }
+    .seg button {
+      flex: 1; min-width: 44px; background: transparent; border: none; color: var(--muted);
+      padding: 8px 6px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
     .seg button.active { background: var(--blue); color: #fff; }
 
     .chart-box { position: relative; height: 220px; width: 100%; }
@@ -168,21 +176,21 @@
     </div>
 
     <div id="view-analysis" class="view">
-     <div class="seg" id="rangeSeg" style="overflow-x:auto; scrollbar-width:none;">
-  <button data-range="7">7G</button>
-  <button data-range="14">14G</button>
-  <button data-range="30">1A</button>
-  <button data-range="90">3A</button>
-  <button data-range="180">6A</button>
-  <button data-range="365">1Y</button>
-  <button data-range="all" class="active">Tümü</button>
-</div>
+      <div class="seg" id="rangeSeg">
+        <button data-range="7">7G</button>
+        <button data-range="14">14G</button>
+        <button data-range="30">1A</button>
+        <button data-range="90">3A</button>
+        <button data-range="180">6A</button>
+        <button data-range="365">1Y</button>
+        <button data-range="all" class="active">Tümü</button>
+      </div>
       <div class="card">
-        <div class="card-title">Açlık Şekeri Değişimi</div>
+        <div class="card-title"><span>Açlık Şekeri Değişimi</span><span id="rangeInfoS"></span></div>
         <div class="chart-box"><canvas id="sugarChart"></canvas></div>
       </div>
       <div class="card">
-        <div class="card-title">Kilo Değişimi (kg)</div>
+        <div class="card-title"><span>Kilo Değişimi (kg)</span><span id="rangeInfoW"></span></div>
         <div class="chart-box"><canvas id="weightChart"></canvas></div>
       </div>
     </div>
@@ -223,7 +231,7 @@
   <script>
     // BURAYA GOOGLE APPS SCRIPT WEB APP URL ADRESİNİZİ YAPIŞTIRIN
     const API_URL = "https://script.google.com/macros/s/AKfycbwDxhAOxkuQ0NyvEzUtxtU8E5cm--9u3jZb-XLtd7uWUWQUkucL-peZGP_JNBY9FDgDKQ/exec";
-    const STORAGE_KEY = 'fancy_saglik_cache_v1';
+    const STORAGE_KEY = 'hd_saglik_cache_v1';
 
     let entries = [];
     let currentRange = 'all';
@@ -276,7 +284,12 @@
 
     function getFiltered() {
       if (currentRange === 'all') return entries;
-      return entries.slice(-Number(currentRange));
+      if (!entries.length) return [];
+      const days = Number(currentRange);
+      const lastDate = new Date(entries[entries.length - 1].date + 'T00:00:00');
+      const cutoff = new Date(lastDate);
+      cutoff.setDate(cutoff.getDate() - (days - 1));
+      return entries.filter(e => new Date(e.date + 'T00:00:00') >= cutoff);
     }
 
     function calcStats(arr, key) {
@@ -332,21 +345,43 @@
       renderHistory();
     }
 
-    function makeChart(id, labels, data, color, label) {
+    function makeChart(id, labels, data, color, label, isLong = false) {
       if (charts[id]) charts[id].destroy();
       const ctx = document.getElementById(id).getContext('2d');
       charts[id] = new Chart(ctx, {
         type: 'line',
         data: {
           labels,
-          datasets: [{ label, data, borderColor: color, backgroundColor: color + '22', borderWidth: 2.5, pointRadius: 3, fill: true, tension: 0.3 }]
+          datasets: [{
+            label,
+            data,
+            borderColor: color,
+            backgroundColor: color + '22',
+            borderWidth: isLong ? 1.8 : 2.5,
+            pointRadius: isLong ? 0 : 3,
+            pointHoverRadius: 5,
+            fill: true,
+            tension: 0.3
+          }]
         },
         options: {
-          responsive: true, maintainAspectRatio: false,
+          responsive: true,
+          maintainAspectRatio: false,
           plugins: { legend: { display: false } },
           scales: {
-            x: { ticks: { color: '#8b9bb4', font: { size: 10 } }, grid: { display: false } },
-            y: { ticks: { color: '#8b9bb4', font: { size: 10 } }, grid: { color: '#222b3d' } }
+            x: {
+              ticks: {
+                color: '#8b9bb4',
+                font: { size: 10 },
+                maxTicksLimit: 7,
+                autoSkip: true
+              },
+              grid: { display: false }
+            },
+            y: {
+              ticks: { color: '#8b9bb4', font: { size: 10 } },
+              grid: { color: '#222b3d' }
+            }
           }
         }
       });
@@ -354,10 +389,17 @@
 
     function renderCharts() {
       const f = getFiltered();
-      const labels = f.map(e => formatDateShort(e.date));
-      makeChart('homeChart', labels.slice(-10), f.map(e => e.sugar || null).slice(-10), '#3b82f6', 'Şeker');
-      makeChart('sugarChart', labels, f.map(e => e.sugar || null), '#ef4444', 'Şeker');
-      makeChart('weightChart', labels, f.map(e => e.weight || null), '#10b981', 'Kilo');
+      const isLong = f.length > 45;
+      const labels = f.map(e => isLong ? e.date.slice(2, 7).replace('-', '/') : formatDateShort(e.date));
+      const fS = calcStats(f, 'sugar');
+      const fW = calcStats(f, 'weight');
+
+      document.getElementById('rangeInfoS').textContent = fS ? `Ort: ${fS.avg.toFixed(0)}` : '';
+      document.getElementById('rangeInfoW').textContent = fW ? `Ort: ${fW.avg.toFixed(1)} kg` : '';
+
+      makeChart('homeChart', labels.slice(-10), f.map(e => e.sugar || null).slice(-10), '#3b82f6', 'Şeker', false);
+      makeChart('sugarChart', labels, f.map(e => e.sugar || null), '#ef4444', 'Şeker', isLong);
+      makeChart('weightChart', labels, f.map(e => e.weight || null), '#10b981', 'Kilo', isLong);
     }
 
     function renderHistory() {
@@ -404,7 +446,6 @@
       btn.textContent = "Kaydediliyor...";
       setStatus('● Kaydediliyor...', 'sync');
 
-      // Yerel önbelleği anında güncelle
       const idx = entries.findIndex(e => e.date === date);
       if (idx >= 0) {
         entries[idx] = {
@@ -420,7 +461,6 @@
       saveLocal();
       renderAll();
 
-      // Google Drive'a yaz (text/plain kullanarak CORS preflight engellenir)
       try {
         const res = await fetch(API_URL, {
           method: 'POST',
