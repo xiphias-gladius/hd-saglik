@@ -168,11 +168,15 @@
     </div>
 
     <div id="view-analysis" class="view">
-      <div class="seg" id="rangeSeg">
-        <button data-range="7">7 Gün</button>
-        <button data-range="14">14 Gün</button>
-        <button data-range="all" class="active">Tümü</button>
-      </div>
+     <div class="seg" id="rangeSeg" style="overflow-x:auto; scrollbar-width:none;">
+  <button data-range="7">7G</button>
+  <button data-range="14">14G</button>
+  <button data-range="30">1A</button>
+  <button data-range="90">3A</button>
+  <button data-range="180">6A</button>
+  <button data-range="365">1Y</button>
+  <button data-range="all" class="active">Tümü</button>
+</div>
       <div class="card">
         <div class="card-title">Açlık Şekeri Değişimi</div>
         <div class="chart-box"><canvas id="sugarChart"></canvas></div>
