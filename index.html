@@ -6,10 +6,10 @@
   <title>HD SAĞLIK — Şeker, Kilo & Tansiyon Terminali</title>
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
+  <link rel="manifest" href="manifest.json" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="HD Sağlık" />
   <meta name="theme-color" content="#0b0e14" />
-  <link rel="manifest" href="manifest.json" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     :root {
@@ -87,6 +87,7 @@
       border-radius: 12px; margin-bottom: 8px;
     }
     .li-date { font-size: 13px; font-weight: 700; }
+    .li-time { font-size: 11px; color: var(--blue); font-weight: 600; margin-left: 6px; }
     .li-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
     .li-vals { text-align: right; display: flex; gap: 12px; align-items: center; }
     .li-num { font-size: 15px; font-weight: 800; }
@@ -215,7 +216,10 @@
   <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
     <div class="modal">
       <h2>Yeni Ölçüm Ekle</h2>
-      <div class="field"><label>Tarih</label><input type="date" id="inDate" /></div>
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="field"><label>Tarih</label><input type="date" id="inDate" /></div>
+        <div class="field"><label>Saat</label><input type="time" id="inTime" /></div>
+      </div>
       <div class="grid-2" style="margin-bottom:0;">
         <div class="field"><label>Şeker (Sabah Aç)</label><input type="number" id="inSugar" placeholder="örn: 115" inputmode="numeric" /></div>
         <div class="field"><label>Kilo (Sabah Aç)</label><input type="number" step="0.1" id="inWeight" placeholder="örn: 100.5" inputmode="decimal" /></div>
@@ -408,7 +412,7 @@
       document.getElementById('historyList').innerHTML = rev.map(e => `
         <div class="list-item">
           <div>
-            <div class="li-date">${e.date}</div>
+            <div class="li-date">${e.date}${e.time ? `<span class="li-time">${e.time}</span>` : ''}</div>
             <div class="li-sub">Tansiyon: ${e.bpM || '-'} / ${e.bpE || '-'}</div>
           </div>
           <div class="li-vals">
@@ -421,7 +425,13 @@
     }
 
     function openModal() {
-      document.getElementById('inDate').value = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const localDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+      const localTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+
+      document.getElementById('inDate').value = localDate;
+      document.getElementById('inTime').value = localTime;
       document.getElementById('inSugar').value = '';
       document.getElementById('inWeight').value = '';
       document.getElementById('inBpM').value = '';
@@ -436,6 +446,7 @@
       const payload = {
         action: 'upsert',
         date,
+        time: document.getElementById('inTime').value || '',
         sugar: document.getElementById('inSugar').value ? Number(document.getElementById('inSugar').value) : null,
         weight: document.getElementById('inWeight').value ? Number(document.getElementById('inWeight').value) : null,
         bpM: document.getElementById('inBpM').value.trim(),
@@ -451,13 +462,21 @@
       if (idx >= 0) {
         entries[idx] = {
           date,
+          time: payload.time || entries[idx].time || '',
           sugar: payload.sugar ?? entries[idx].sugar,
           weight: payload.weight ?? entries[idx].weight,
           bpM: payload.bpM || entries[idx].bpM,
           bpE: payload.bpE || entries[idx].bpE
         };
       } else {
-        entries.push({ date, sugar: payload.sugar, weight: payload.weight, bpM: payload.bpM, bpE: payload.bpE });
+        entries.push({
+          date,
+          time: payload.time,
+          sugar: payload.sugar,
+          weight: payload.weight,
+          bpM: payload.bpM,
+          bpE: payload.bpE
+        });
       }
       saveLocal();
       renderAll();
@@ -498,8 +517,8 @@
     }
 
     function exportCSV() {
-      const rows = [['Tarih', 'Şeker (Sabah Aç)', 'Kilo (Sabah Aç)', 'Tansiyon Sabah', 'Tansiyon Akşam']];
-      entries.forEach(e => rows.push([e.date, e.sugar ?? '', e.weight ?? '', e.bpM ?? '', e.bpE ?? '']));
+      const rows = [['Tarih', 'Şeker (Sabah Aç)', 'Kilo (Sabah Aç)', 'Tansiyon Sabah', 'Tansiyon Akşam', 'Saat']];
+      entries.forEach(e => rows.push([e.date, e.sugar ?? '', e.weight ?? '', e.bpM ?? '', e.bpE ?? '', e.time ?? '']));
       const blob = new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
