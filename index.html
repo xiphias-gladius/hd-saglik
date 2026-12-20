@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HD SAĞLIK — Şeker, Kilo & Tansiyon Terminali</title>
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="apple-touch-icon" href="icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="HD Sağlık" />
+  <meta name="theme-color" content="#0b0e14" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --card: #131823;
+      --border: #222b3d;
+      --text: #f1f5f9;
+      --muted: #8b9bb4;
+      --green: #10b981;
+      --green-bg: rgba(16, 185, 129, 0.12);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.12);
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding-bottom: 84px; -webkit-tap-highlight-color: transparent; }
+
+    .ticker {
+      background: #07090d; border-bottom: 1px solid var(--border);
+      padding: 8px 12px; font-size: 12px; display: flex; gap: 16px;
+      overflow-x: auto; white-space: nowrap; scrollbar-width: none;
+    }
+    .ticker::-webkit-scrollbar { display: none; }
+    .ticker-item { display: inline-flex; align-items: center; gap: 6px; }
+    .ticker-label { color: var(--muted); font-weight: 600; }
+    .up { color: var(--red); }
+    .down { color: var(--green); }
+
+    header { padding: 14px 16px 10px; display: flex; justify-content: space-between; align-items: center; }
+    header h1 { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
+    .status-pill {
+      font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--card); color: var(--muted);
+      cursor: pointer;
+    }
+    .status-pill.ok { color: var(--green); border-color: rgba(16,185,129,0.4); }
+    .status-pill.sync { color: var(--amber); border-color: rgba(245,158,11,0.4); }
+    .status-pill.err { color: var(--red); border-color: rgba(239,68,68,0.4); }
+
+    .container { max-width: 600px; margin: 0 auto; padding: 0 12px; }
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px; margin-bottom: 12px;
+    }
+    .card-title { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .big-val { font-size: 26px; font-weight: 800; letter-spacing: -0.5px; }
+    .unit { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+    .badge { display: inline-flex; align-items: center; font-size: 11px; font-weight: 700; padding: 3px 7px; border-radius: 6px; margin-top: 6px; }
+    .badge.good { background: var(--green-bg); color: var(--green); }
+    .badge.bad { background: var(--red-bg); color: var(--red); }
+    .badge.neutral { background: rgba(139, 155, 180, 0.14); color: var(--muted); }
+
+    .seg { display: flex; gap: 6px; background: var(--card); border: 1px solid var(--border); padding: 4px; border-radius: 10px; margin-bottom: 12px; }
+    .seg button { flex: 1; background: transparent; border: none; color: var(--muted); padding: 8px; border-radius: 7px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .seg button.active { background: var(--blue); color: #fff; }
+
+    .chart-box { position: relative; height: 220px; width: 100%; }
+
+    .list-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 12px 14px; background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; margin-bottom: 8px;
+    }
+    .li-date { font-size: 13px; font-weight: 700; }
+    .li-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .li-vals { text-align: right; display: flex; gap: 12px; align-items: center; }
+    .li-num { font-size: 15px; font-weight: 800; }
+    .del-btn { background: transparent; border: none; color: var(--muted); font-size: 16px; cursor: pointer; padding: 4px; }
+
+    .btn { width: 100%; padding: 12px; border: none; border-radius: 10px; font-size: 14px; font-weight: 700; cursor: pointer; background: var(--blue); color: #fff; margin-top: 6px; }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+
+    .nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      background: rgba(11, 14, 20, 0.95); backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border); display: flex; justify-content: space-around; align-items: center;
+      height: 68px; z-index: 100;
+    }
+    .nav button { background: none; border: none; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; cursor: pointer; }
+    .nav button.active { color: var(--blue); }
+    .fab { width: 48px; height: 48px; border-radius: 50%; background: var(--blue); color: #fff !important; font-size: 26px !important; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(59, 130, 246, 0.45); margin-top: -18px; }
+
+    .modal-bg { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200; align-items: flex-end; justify-content: center; }
+    .modal-bg.open { display: flex; }
+    .modal { background: var(--card); border-top: 1px solid var(--border); border-radius: 20px 20px 0 0; padding: 20px; width: 100%; max-width: 600px; }
+    .modal h2 { font-size: 17px; margin-bottom: 14px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .field input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 16px; outline: none; }
+    .field input:focus { border-color: var(--blue); }
+  </style>
+</head>
+<body>
+
+  <div class="ticker" id="tickerBar"></div>
+
+  <header>
+    <h1>FANCY SAĞLIK</h1>
+    <button class="status-pill" id="syncStatus" onclick="syncFromDrive()">● Yenile</button>
+  </header>
+
+  <div class="container">
+    <div id="view-home" class="view active">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">Açlık Şekeri</div>
+          <div class="big-val" id="lastSugar">-<span class="unit">mg/dL</span></div>
+          <div class="badge neutral" id="sugarDiff">-</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Açlık Kilosu</div>
+          <div class="big-val" id="lastWeight">-<span class="unit">kg</span></div>
+          <div class="badge neutral" id="weightDiff">-</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>Dönem İstatistikleri</span><span id="recordCount">0 Kayıt</span></div>
+        <div class="grid-2" style="margin-bottom:0; gap:8px;">
+          <div>
+            <div style="font-size:11px; color:var(--muted);">Ort. Şeker</div>
+            <div style="font-size:18px; font-weight:800;" id="avgSugar">-</div>
+            <div style="font-size:11px; color:var(--muted);" id="minMaxSugar">-</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--muted);">Ort. Kilo</div>
+            <div style="font-size:18px; font-weight:800;" id="avgWeight">-</div>
+            <div style="font-size:11px; color:var(--muted);" id="minMaxWeight">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Son Tansiyon</div>
+        <div class="grid-2" style="margin-bottom:0;">
+          <div>
+            <div style="font-size:11px; color:var(--muted);">Sabah</div>
+            <div style="font-size:18px; font-weight:800;" id="lastBpMorning">-</div>
+          </div>
+          <div>
+            <div style="font-size:11px; color:var(--muted);">Akşam</div>
+            <div style="font-size:18px; font-weight:800;" id="lastBpEvening">-</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Hızlı Trend (Son 10 Şeker)</div>
+        <div class="chart-box" style="height:170px;"><canvas id="homeChart"></canvas></div>
+      </div>
+    </div>
+
+    <div id="view-analysis" class="view">
+      <div class="seg" id="rangeSeg">
+        <button data-range="7">7 Gün</button>
+        <button data-range="14">14 Gün</button>
+        <button data-range="all" class="active">Tümü</button>
+      </div>
+      <div class="card">
+        <div class="card-title">Açlık Şekeri Değişimi</div>
+        <div class="chart-box"><canvas id="sugarChart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Kilo Değişimi (kg)</div>
+        <div class="chart-box"><canvas id="weightChart"></canvas></div>
+      </div>
+    </div>
+
+    <div id="view-history" class="view">
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <button class="btn" style="margin-top:0;" onclick="syncFromDrive()">Drive'dan Çek</button>
+        <button class="btn btn-outline" style="margin-top:0;" onclick="exportCSV()">CSV İndir</button>
+      </div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button class="active" data-tab="home"><span style="font-size:18px;">📊</span><span>Özet</span></button>
+    <button class="fab" onclick="openModal()" title="Yeni Ölçüm">+</button>
+    <button data-tab="analysis"><span style="font-size:18px;">📈</span><span>Analiz</span></button>
+    <button data-tab="history"><span style="font-size:18px;">🗂️</span><span>Geçmiş</span></button>
+  </nav>
+
+  <div class="modal-bg" id="modalBg" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <h2>Yeni Ölçüm Ekle</h2>
+      <div class="field"><label>Tarih</label><input type="date" id="inDate" /></div>
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="field"><label>Şeker (Sabah Aç)</label><input type="number" id="inSugar" placeholder="örn: 115" inputmode="numeric" /></div>
+        <div class="field"><label>Kilo (Sabah Aç)</label><input type="number" step="0.1" id="inWeight" placeholder="örn: 100.5" inputmode="decimal" /></div>
+      </div>
+      <div class="grid-2" style="margin-bottom:0;">
+        <div class="field"><label>Tansiyon (Sabah)</label><input type="text" id="inBpM" placeholder="örn: 12/8" /></div>
+        <div class="field"><label>Tansiyon (Akşam)</label><input type="text" id="inBpE" placeholder="örn: 12/7" /></div>
+      </div>
+      <button class="btn" id="saveBtn" onclick="saveEntry()">Drive'a Kaydet</button>
+      <button class="btn btn-outline" onclick="closeModal()">Vazgeç</button>
+    </div>
+  </div>
+
+  <script>
+    // BURAYA GOOGLE APPS SCRIPT WEB APP URL ADRESİNİZİ YAPIŞTIRIN
+    const API_URL = "https://script.google.com/macros/s/AKfycbwDxhAOxkuQ0NyvEzUtxtU8E5cm--9u3jZb-XLtd7uWUWQUkucL-peZGP_JNBY9FDgDKQ/exec";
+    const STORAGE_KEY = 'fancy_saglik_cache_v1';
+
+    let entries = [];
+    let currentRange = 'all';
+    let charts = {};
+
+    function setStatus(text, type) {
+      const el = document.getElementById('syncStatus');
+      el.textContent = text;
+      el.className = 'status-pill ' + (type || '');
+    }
+
+    function saveLocal() {
+      entries.sort((a, b) => a.date.localeCompare(b.date));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    }
+
+    function loadLocal() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) entries = JSON.parse(raw);
+      } catch { entries = []; }
+    }
+
+    async function syncFromDrive() {
+      if (!API_URL || API_URL.includes('BURAYA_')) {
+        setStatus('● API_URL Eksik', 'err');
+        return;
+      }
+      setStatus('● Yükleniyor...', 'sync');
+      try {
+        const res = await fetch(API_URL, { cache: 'no-store' });
+        const json = await res.json();
+        if (json.ok && Array.isArray(json.data)) {
+          entries = json.data;
+          saveLocal();
+          renderAll();
+          setStatus('● Drive Bağlı', 'ok');
+        } else {
+          setStatus('● Hata', 'err');
+        }
+      } catch {
+        setStatus('● Çevrimdışı', 'err');
+      }
+    }
+
+    function formatDateShort(dStr) {
+      const [y, m, d] = dStr.split('-');
+      return `${d}.${m}`;
+    }
+
+    function getFiltered() {
+      if (currentRange === 'all') return entries;
+      return entries.slice(-Number(currentRange));
+    }
+
+    function calcStats(arr, key) {
+      const vals = arr.map(x => Number(x[key])).filter(v => !isNaN(v) && v > 0);
+      if (!vals.length) return null;
+      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
+      return { avg, min: Math.min(...vals), max: Math.max(...vals), last: vals[vals.length - 1], prev: vals[vals.length - 2] };
+    }
+
+    function renderAll() {
+      const allS = calcStats(entries, 'sugar');
+      const allW = calcStats(entries, 'weight');
+      document.getElementById('recordCount').textContent = `${entries.length} Kayıt`;
+
+      const firstW = entries.find(e => e.weight)?.weight;
+      const totalWDiff = (allW && firstW) ? (allW.last - firstW).toFixed(1) : '0';
+      document.getElementById('tickerBar').innerHTML = `
+        <div class="ticker-item"><span class="ticker-label">SON ŞEKER</span> <strong>${allS ? allS.last : '-'}</strong></div>
+        <div class="ticker-item"><span class="ticker-label">ORT. ŞEKER</span> <strong>${allS ? allS.avg.toFixed(0) : '-'}</strong></div>
+        <div class="ticker-item"><span class="ticker-label">SON KİLO</span> <strong>${allW ? allW.last.toFixed(1) : '-'} kg</strong></div>
+        <div class="ticker-item"><span class="ticker-label">TOPLAM DEĞİŞİM</span> <strong class="${Number(totalWDiff) <= 0 ? 'down' : 'up'}">${Number(totalWDiff) > 0 ? '+' : ''}${totalWDiff} kg</strong></div>
+      `;
+
+      if (allS) {
+        document.getElementById('lastSugar').innerHTML = `${allS.last}<span class="unit">mg/dL</span>`;
+        if (allS.prev !== undefined) {
+          const diff = allS.last - allS.prev;
+          const el = document.getElementById('sugarDiff');
+          el.className = `badge ${diff <= 0 ? 'good' : 'bad'}`;
+          el.textContent = `${diff > 0 ? '▲ +' : (diff < 0 ? '▼ ' : '')}${diff} (öncekine göre)`;
+        }
+        document.getElementById('avgSugar').textContent = allS.avg.toFixed(0);
+        document.getElementById('minMaxSugar').textContent = `Min ${allS.min} / Maks ${allS.max}`;
+      }
+      if (allW) {
+        document.getElementById('lastWeight').innerHTML = `${allW.last.toFixed(1)}<span class="unit">kg</span>`;
+        if (allW.prev !== undefined) {
+          const diff = (allW.last - allW.prev).toFixed(1);
+          const el = document.getElementById('weightDiff');
+          el.className = `badge ${Number(diff) <= 0 ? 'good' : 'bad'}`;
+          el.textContent = `${Number(diff) > 0 ? '▲ +' : (Number(diff) < 0 ? '▼ ' : '')}${diff} kg`;
+        }
+        document.getElementById('avgWeight').textContent = allW.avg.toFixed(1) + ' kg';
+        document.getElementById('minMaxWeight').textContent = `Min ${allW.min} / Maks ${allW.max}`;
+      }
+
+      const lastBpM = [...entries].reverse().find(e => e.bpM);
+      const lastBpE = [...entries].reverse().find(e => e.bpE);
+      document.getElementById('lastBpMorning').textContent = lastBpM ? lastBpM.bpM : '-';
+      document.getElementById('lastBpEvening').textContent = lastBpE ? lastBpE.bpE : '-';
+
+      renderCharts();
+      renderHistory();
+    }
+
+    function makeChart(id, labels, data, color, label) {
+      if (charts[id]) charts[id].destroy();
+      const ctx = document.getElementById(id).getContext('2d');
+      charts[id] = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{ label, data, borderColor: color, backgroundColor: color + '22', borderWidth: 2.5, pointRadius: 3, fill: true, tension: 0.3 }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { ticks: { color: '#8b9bb4', font: { size: 10 } }, grid: { display: false } },
+            y: { ticks: { color: '#8b9bb4', font: { size: 10 } }, grid: { color: '#222b3d' } }
+          }
+        }
+      });
+    }
+
+    function renderCharts() {
+      const f = getFiltered();
+      const labels = f.map(e => formatDateShort(e.date));
+      makeChart('homeChart', labels.slice(-10), f.map(e => e.sugar || null).slice(-10), '#3b82f6', 'Şeker');
+      makeChart('sugarChart', labels, f.map(e => e.sugar || null), '#ef4444', 'Şeker');
+      makeChart('weightChart', labels, f.map(e => e.weight || null), '#10b981', 'Kilo');
+    }
+
+    function renderHistory() {
+      const rev = [...entries].reverse();
+      document.getElementById('historyList').innerHTML = rev.map(e => `
+        <div class="list-item">
+          <div>
+            <div class="li-date">${e.date}</div>
+            <div class="li-sub">Tansiyon: ${e.bpM || '-'} / ${e.bpE || '-'}</div>
+          </div>
+          <div class="li-vals">
+            <div><div class="li-num" style="color:${e.sugar > 140 ? 'var(--red)' : 'var(--green)'}">${e.sugar ?? '-'}</div><div class="li-sub">Şeker</div></div>
+            <div><div class="li-num">${e.weight ? Number(e.weight).toFixed(1) : '-'}</div><div class="li-sub">kg</div></div>
+            <button class="del-btn" onclick="deleteEntry('${e.date}')" title="Sil">✕</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function openModal() {
+      document.getElementById('inDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('inSugar').value = '';
+      document.getElementById('inWeight').value = '';
+      document.getElementById('inBpM').value = '';
+      document.getElementById('inBpE').value = '';
+      document.getElementById('modalBg').classList.add('open');
+    }
+    function closeModal() { document.getElementById('modalBg').classList.remove('open'); }
+
+    async function saveEntry() {
+      const date = document.getElementById('inDate').value;
+      if (!date) return;
+      const payload = {
+        action: 'upsert',
+        date,
+        sugar: document.getElementById('inSugar').value ? Number(document.getElementById('inSugar').value) : null,
+        weight: document.getElementById('inWeight').value ? Number(document.getElementById('inWeight').value) : null,
+        bpM: document.getElementById('inBpM').value.trim(),
+        bpE: document.getElementById('inBpE').value.trim()
+      };
+
+      const btn = document.getElementById('saveBtn');
+      btn.disabled = true;
+      btn.textContent = "Kaydediliyor...";
+      setStatus('● Kaydediliyor...', 'sync');
+
+      // Yerel önbelleği anında güncelle
+      const idx = entries.findIndex(e => e.date === date);
+      if (idx >= 0) {
+        entries[idx] = {
+          date,
+          sugar: payload.sugar ?? entries[idx].sugar,
+          weight: payload.weight ?? entries[idx].weight,
+          bpM: payload.bpM || entries[idx].bpM,
+          bpE: payload.bpE || entries[idx].bpE
+        };
+      } else {
+        entries.push({ date, sugar: payload.sugar, weight: payload.weight, bpM: payload.bpM, bpE: payload.bpE });
+      }
+      saveLocal();
+      renderAll();
+
+      // Google Drive'a yaz (text/plain kullanarak CORS preflight engellenir)
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        const json = await res.json();
+        setStatus(json.ok ? '● Drive Bağlı' : '● Hata', json.ok ? 'ok' : 'err');
+      } catch {
+        setStatus('● Çevrimdışı', 'err');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Drive'a Kaydet";
+        closeModal();
+      }
+    }
+
+    async function deleteEntry(date) {
+      if (!confirm(`${date} kaydı Drive'dan ve ekrandan silinsin mi?`)) return;
+      entries = entries.filter(e => e.date !== date);
+      saveLocal();
+      renderAll();
+      setStatus('● Siliniyor...', 'sync');
+      try {
+        await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', date })
+        });
+        setStatus('● Drive Bağlı', 'ok');
+      } catch {
+        setStatus('● Çevrimdışı', 'err');
+      }
+    }
+
+    function exportCSV() {
+      const rows = [['Tarih', 'Şeker (Sabah Aç)', 'Kilo (Sabah Aç)', 'Tansiyon Sabah', 'Tansiyon Akşam']];
+      entries.forEach(e => rows.push([e.date, e.sugar ?? '', e.weight ?? '', e.bpM ?? '', e.bpE ?? '']));
+      const blob = new Blob(['\uFEFF' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'seker_olcumleri.csv';
+      a.click();
+    }
+
+    document.querySelectorAll('.nav button[data-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav button[data-tab]').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('view-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    document.querySelectorAll('#rangeSeg button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#rangeSeg button').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentRange = btn.dataset.range;
+        renderCharts();
+      });
+    });
+
+    loadLocal();
+    renderAll();
+    syncFromDrive();
+  </script>
+</body>
+</html>
